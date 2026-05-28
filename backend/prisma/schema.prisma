@@ -1,0 +1,325 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  OWNER
+  WARDEN
+  STAFF
+  TENANT
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  GOOGLE_PAY
+  PHONEPE
+  PAYTM
+  BANK_TRANSFER
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING
+  OVERDUE
+  PARTIAL
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+  BLOCKED
+}
+
+enum BedStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  MAINTENANCE
+}
+
+enum BillingStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+model User {
+  id            String   @id @default(uuid())
+  name          String
+  email         String?  @unique
+  phone         String   @unique
+  passwordHash  String?
+  role          Role     @default(TENANT)
+  avatar        String?
+  isActive      Boolean  @default(true)
+  fcmToken      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  ownedHostels      Hostel[]        @relation("HostelOwner")
+  managedHostels    HostelWarden[]
+  tenantProfile     Tenant?
+  staffProfile      StaffMember?
+  assignedComplaints Complaint[]    @relation("AssignedStaff")
+  raisedComplaints  Complaint[]     @relation("ComplaintRaiser")
+  notifications     Notification[]
+  activityLogs      ActivityLog[]
+
+  @@map("users")
+}
+
+model Hostel {
+  id          String   @id @default(uuid())
+  name        String
+  address     String
+  city        String
+  state       String
+  pincode     String
+  phone       String?
+  email       String?
+  description String?
+  amenities   String[] @default([])
+  images      String[] @default([])
+  isActive    Boolean  @default(true)
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  owner       User          @relation("HostelOwner", fields: [ownerId], references: [id])
+  wardens     HostelWarden[]
+  floors      Floor[]
+  complaints  Complaint[]
+  staffMembers StaffMember[]
+
+  @@map("hostels")
+}
+
+model HostelWarden {
+  id        String   @id @default(uuid())
+  hostelId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  hostel    Hostel @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([hostelId, userId])
+  @@map("hostel_wardens")
+}
+
+model Floor {
+  id        String   @id @default(uuid())
+  name      String
+  number    Int
+  hostelId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  hostel    Hostel @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  rooms     Room[]
+
+  @@unique([hostelId, number])
+  @@map("floors")
+}
+
+model Room {
+  id             String     @id @default(uuid())
+  number         String
+  sharingType    Int        @default(1)
+  rentPerBed     Float
+  status         RoomStatus @default(AVAILABLE)
+  amenities      String[]   @default([])
+  floorId        String
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  floor          Floor @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  beds           Bed[]
+
+  @@unique([floorId, number])
+  @@map("rooms")
+}
+
+model Bed {
+  id        String    @id @default(uuid())
+  number    String
+  status    BedStatus @default(AVAILABLE)
+  roomId    String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  tenant    Tenant?
+  history   BedHistory[]
+
+  @@unique([roomId, number])
+  @@map("beds")
+}
+
+model Tenant {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  bedId            String?  @unique
+  aadhaarNumber    String?
+  aadhaarImage     String?
+  panNumber        String?
+  panImage         String?
+  photo            String?
+  emergencyContact String?
+  emergencyPhone   String?
+  permanentAddress String?
+  checkInDate      DateTime?
+  checkOutDate     DateTime?
+  monthlyRent      Float?
+  securityDeposit  Float?
+  notes            String?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bed              Bed?      @relation(fields: [bedId], references: [id])
+  payments         Payment[]
+
+  @@map("tenants")
+}
+
+model BedHistory {
+  id          String    @id @default(uuid())
+  bedId       String
+  tenantName  String
+  tenantPhone String
+  action      String    // CHECK_IN, CHECK_OUT, TRANSFER
+  date        DateTime  @default(now())
+
+  bed         Bed @relation(fields: [bedId], references: [id], onDelete: Cascade)
+
+  @@map("bed_history")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  tenantId        String
+  amount          Float
+  method          PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  referenceNumber String?
+  screenshot      String?
+  month           String
+  year            Int
+  notes           String?
+  paidAt          DateTime?
+  dueDate         DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  tenant          Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Complaint {
+  id          String           @id @default(uuid())
+  title       String
+  description String
+  status      ComplaintStatus  @default(OPEN)
+  priority    ComplaintPriority @default(MEDIUM)
+  images      String[]         @default([])
+  hostelId    String
+  raisedById  String
+  assignedToId String?
+  resolvedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  hostel      Hostel @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  raisedBy    User   @relation("ComplaintRaiser", fields: [raisedById], references: [id])
+  assignedTo  User?  @relation("AssignedStaff", fields: [assignedToId], references: [id])
+
+  @@map("complaints")
+}
+
+model StaffMember {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  hostelId  String
+  position  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hostel    Hostel @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+
+  @@map("staff_members")
+}
+
+model OwnerBilling {
+  id              String        @id @default(uuid())
+  ownerId         String
+  month           String
+  year            Int
+  activeTenants   Int
+  ratePerTenant   Float         @default(5.0)
+  totalAmount     Float
+  status          BillingStatus @default(PENDING)
+  paidAt          DateTime?
+  invoiceUrl      String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([ownerId, month, year])
+  @@map("owner_billing")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  body      String
+  type      String
+  data      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("activity_logs")
+}

@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Roomiva",
+    "slug": "roomiva",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#1a1a2e"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.roomiva.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1a1a2e"
+      },
+      "package": "com.roomiva.app"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "scheme": "roomiva"
+  }
+}
